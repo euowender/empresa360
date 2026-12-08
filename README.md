@@ -4,6 +4,21 @@ ERP full-stack completo: **Java 21 + Spring Boot 4** no backend, **PostgreSQL** 
 
 > Projeto de portfólio construído para demonstrar uma stack completa de ponta a ponta: API REST documentada (OpenAPI), regras de negócio transacionais, testes automatizados nos dois lados e CI no GitHub Actions.
 
+## Demonstração interativa
+
+**[euowender.github.io/empresa360](https://euowender.github.io/empresa360/)** — o frontend roda no GitHub Pages em **modo de demonstração**: sem backend, com dados fictícios em memória (seed realista com pedidos, estoque e financeiro coerentes). Dá para navegar por todas as telas e criar/editar/excluir registros durante a sessão; ao recarregar, os dados voltam ao seed.
+
+Entre com uma das contas de demonstração (a tela de login as lista, clicáveis):
+
+| Papel | E-mail | Senha |
+|---|---|---|
+| ADMIN | admin@empresa360.local | admin123 |
+| FINANCEIRO | financeiro@empresa360.local | financ123 |
+| VENDEDOR | vendedor@empresa360.local | venda123 |
+| ESTOQUE | estoque@empresa360.local | estoque123 |
+
+No primeiro acesso, o sistema pede a configuração da verificação em duas etapas: na demonstração o QR/chave são fictícios e **qualquer código de 6 dígitos é aceito** (a tela avisa isso — não há segurança real na demo). Também é possível criar uma conta nova, que existe só na sessão do navegador. A versão completa, com backend Java + PostgreSQL, roda localmente conforme [Como rodar](#como-rodar); o backend não está publicado.
+
 ## Arquitetura
 
 ```mermaid
@@ -69,16 +84,9 @@ npm run dev
 
 Acesse http://localhost:5173. O Vite faz proxy de `/api` para `http://localhost:8080`.
 
-### Credenciais de demonstração (perfil `dev`)
+### Credenciais de demonstração (perfil `dev` e GitHub Pages)
 
-| Papel | E-mail | Senha |
-|---|---|---|
-| ADMIN | admin@empresa360.local | admin123 |
-| FINANCEIRO | financeiro@empresa360.local | financ123 |
-| VENDEDOR | vendedor@empresa360.local | venda123 |
-| ESTOQUE | estoque@empresa360.local | estoque123 |
-
-O seed inclui clientes, fornecedores, produtos (um abaixo do estoque mínimo), pedidos em todos os status e lançamentos financeiros — o dashboard já abre com dados. No primeiro login de cada usuário do seed, o sistema pede a configuração da verificação em duas etapas (QR code para o aplicativo autenticador); nos logins seguintes, pede o código de 6 dígitos.
+As mesmas contas da [demonstração interativa](https://euowender.github.io/empresa360/) (tabela no topo). No perfil `dev` local, o seed inclui clientes, fornecedores, produtos (um abaixo do estoque mínimo), pedidos em todos os status e lançamentos financeiros — o dashboard já abre com dados. No primeiro login de cada usuário do seed, o sistema pede a configuração da verificação em duas etapas (QR code para o aplicativo autenticador); nos logins seguintes, pede o código de 6 dígitos. Na demonstração do GitHub Pages, o 2FA é simulado: qualquer código de 6 dígitos entra, com aviso na tela.
 
 ## Endpoints principais
 
@@ -105,11 +113,17 @@ Contrato completo em [`CONTRATO-API.md`](CONTRATO-API.md); documentação intera
 
 ```bash
 cd backend && bash ./mvnw verify   # 279 testes (unitários + integração MockMvc/H2)
-cd frontend && npm test            # 112 testes (Vitest + Testing Library)
+cd frontend && npm test            # 135 testes (Vitest + Testing Library, inclui o modo demo)
 cd frontend && npm run build
+# Build da demonstração (GitHub Pages):
+cd frontend && VITE_DEMO_MODE=1 VITE_BASE=/empresa360/ npm run build
 ```
 
-O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda três jobs a cada push: backend (`bash ./mvnw verify`), integração contra **PostgreSQL real** (service container, valida as migrações Flyway no banco de produção) e frontend (testes + build).
+O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda três jobs a cada push: backend (`bash ./mvnw verify`), integração contra **PostgreSQL real** (service container, valida as migrações Flyway no banco de produção) e frontend (testes + build). O workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml) publica a demonstração no GitHub Pages (build com `VITE_DEMO_MODE=1` e `VITE_BASE=/empresa360/`).
+
+### Modo de demonstração (frontend sem backend)
+
+Com `VITE_DEMO_MODE=1`, o cliente HTTP troca a rede por uma camada mock em JavaScript (`frontend/src/demo/`): seed fictício em memória com datas relativas a hoje, mesmas rotas/formatos do [contrato da API](CONTRATO-API.md) (paginação Spring Page, erros ProblemDetail, papéis) e as regras principais — máquina de estados de pedidos/compras, baixa e estorno de estoque, custo médio ponderado, parcelas e fluxo de caixa derivados dos dados. As telas exibem o banner "Versão de demonstração — dados fictícios"; o roteador vira `HashRouter` (o Pages não tem fallback de SPA) e a base de assets é configurável via `VITE_BASE`. Sem a variável, o mock nem entra no bundle e o comportamento com a API real é o mesmo de antes.
 
 ## Decisões e limitações
 
@@ -121,6 +135,7 @@ O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda três job
 - **Listas de apoio no frontend** (clientes/produtos nos formulários) buscam até 100 registros; para bases grandes, o próximo passo é um seletor com busca no servidor.
 - **Docker** foi revisado à mão (builds multi-stage, healthchecks, usuário não-root) — o ambiente de desenvolvimento deste projeto não executa Docker; a validação do Compose acontece no primeiro `docker compose up`.
 - Testes de integração com PostgreSQL rodam no CI (service container); localmente a suíte usa H2 com o mesmo SQL das migrações.
+- **Demonstração do GitHub Pages**: dados só em memória (recarregar restaura o seed e apaga contas criadas na sessão); senhas do seed são fictícias e o 2FA aceita qualquer código de 6 dígitos, com aviso na tela — a segurança real (BCrypt, TOTP, JWT) é a do backend, exercitada rodando o projeto localmente.
 
 ## Estrutura
 
@@ -138,6 +153,7 @@ empresa360/
 ├── frontend/                # React + Vite (JavaScript)
 │   ├── src/pages/           # dashboard, pedidos, financeiro, relatórios...
 │   ├── src/api/             # cliente HTTP com JWT e ProblemDetail
+│   ├── src/demo/            # camada mock do modo de demonstração (Pages)
 │   ├── src/tests/           # Vitest + Testing Library
 │   └── Dockerfile
 ├── docker-compose.yml

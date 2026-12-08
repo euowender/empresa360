@@ -2,6 +2,10 @@
 // Contrato: ~/workspace/github-portfolio/empresa360/CONTRATO-API.md
 // Base em dev: /api (proxy do Vite → http://localhost:8080).
 // Em produção: variável VITE_API_URL (ex.: https://api.exemplo.com/api).
+// Modo de demonstração (VITE_DEMO_MODE=1, build do GitHub Pages): as chamadas
+// vão para a camada mock em memória (src/demo/demoApi.js) em vez da rede.
+
+import { isDemoMode } from '../demo/demoMode.js';
 
 const BASE = (import.meta.env?.VITE_API_URL || '/api').replace(/\/$/, '');
 
@@ -92,6 +96,19 @@ function friendlyMessage(status, body) {
 }
 
 async function request(method, path, body) {
+  if (isDemoMode()) {
+    const { demoRequest } = await import('../demo/demoApi.js');
+    try {
+      return await demoRequest(method, path, body, getToken());
+    } catch (e) {
+      if (e?.status === 401) {
+        clearSession();
+        if (onUnauthorized) onUnauthorized();
+      }
+      throw e;
+    }
+  }
+
   const headers = { 'Content-Type': 'application/json' };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;

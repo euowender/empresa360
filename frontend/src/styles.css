@@ -283,3 +283,15 @@ input, select, textarea { background: var(--input-bg); color: var(--ink); }
 .toast-erro { border-left: 5px solid var(--danger); }
 .toast-close { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.9rem; padding: 0 2px; margin-left: auto; }
 .toast-close:hover { color: var(--ink); }
+
+/* ---------- Modo de demonstração (GitHub Pages) ---------- */
+.demo-banner { background: #fffbeb; border: 1px solid #fde68a; color: #713f12; border-radius: var(--radius); padding: 10px 14px; margin-bottom: 16px; font-size: 0.9rem; }
+[data-theme='dark'] .demo-banner { background: #33240a; border-color: #92400e; color: #fde68a; }
+.demo-accounts { border: 1px dashed var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; font-size: 0.9rem; }
+.demo-accounts p { margin: 0 0 8px; }
+.demo-accounts ul { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.demo-account-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; cursor: pointer; font: inherit; color: var(--ink); }
+.demo-account-btn:hover { border-color: var(--primary); }
+.demo-account-btn span { font-weight: 700; font-size: 0.88rem; }
+.demo-account-btn code { font-size: 0.8rem; color: var(--muted); word-break: break-all; }
+.demo-accounts-hint { color: var(--muted); font-size: 0.85rem; margin: 0 0 12px; }

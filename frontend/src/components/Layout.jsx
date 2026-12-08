@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { menuForRole } from '../utils/roles.js';
 import { PAPEL_LABELS } from '../utils/format.js';
 import { ThemeToggle } from './Theme.jsx';
+import { DemoBanner } from './DemoBanner.jsx';
 
 export function Sidebar({ open, onNavigate }) {
   const { usuario, papel, logout } = useAuth();
@@ -75,6 +76,7 @@ export function Layout() {
       {menuOpen && <div className="sidebar-backdrop" onClick={() => setMenuOpen(false)} />}
       <Sidebar open={menuOpen} onNavigate={() => setMenuOpen(false)} />
       <main className="content">
+        <DemoBanner />
         <Outlet />
       </main>
     </div>

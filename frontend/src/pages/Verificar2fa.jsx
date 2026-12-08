@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { ErrorAlert, Field } from '../components/ui.jsx';
+import { Demo2faNotice, DemoBanner } from '../components/DemoBanner.jsx';
 
 export function Verificar2fa() {
   const { usuario, desafio2fa, verificar2fa, logout } = useAuth();
@@ -58,6 +59,8 @@ export function Verificar2fa() {
         <p className="page-subtitle">
           Digite o código de 6 dígitos do seu aplicativo autenticador para concluir o login.
         </p>
+        <DemoBanner />
+        <Demo2faNotice />
         <ErrorAlert error={erro} />
         <Field label="Código de verificação" error={erroCodigo}>
           <input

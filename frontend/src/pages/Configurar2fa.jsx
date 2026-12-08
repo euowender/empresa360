@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { ErrorAlert, Field, Spinner } from '../components/ui.jsx';
+import { Demo2faNotice, DemoBanner } from '../components/DemoBanner.jsx';
 
 function formatarSecret(secret) {
   return (secret || '').replace(/(.{4})/g, '$1 ').trim();
@@ -93,6 +94,8 @@ export function Configurar2fa() {
         <p className="page-subtitle">
           Proteja sua conta com um aplicativo autenticador (Google Authenticator, Authy ou similar).
         </p>
+        <DemoBanner />
+        <Demo2faNotice />
         <ErrorAlert error={erro} onRetry={dados ? undefined : carregar} />
         {!dados && !erro && <Spinner label="Gerando seu código de configuração…" />}
         {dados && (

@@ -3,6 +3,8 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { isValidEmail } from '../utils/validators.js';
 import { ErrorAlert, Field } from '../components/ui.jsx';
+import { DemoBanner } from '../components/DemoBanner.jsx';
+import { isDemoMode } from '../demo/demoMode.js';
 
 export function Cadastro() {
   const { usuario, registrar } = useAuth();
@@ -57,6 +59,12 @@ export function Cadastro() {
         <p className="page-subtitle">
           Cadastre-se para começar. Em seguida, você configura a verificação em duas etapas.
         </p>
+        <DemoBanner />
+        {isDemoMode() && (
+          <p className="demo-accounts-hint">
+            Na demonstração, a conta nova existe só nesta sessão do navegador — nada é enviado a um servidor.
+          </p>
+        )}
         <ErrorAlert error={erro} />
         <Field label="Nome" error={errosCampo.nome}>
           <input

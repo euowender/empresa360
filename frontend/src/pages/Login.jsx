@@ -3,6 +3,8 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { isValidEmail } from '../utils/validators.js';
 import { ErrorAlert, Field } from '../components/ui.jsx';
+import { DemoBanner } from '../components/DemoBanner.jsx';
+import { DEMO_ACCOUNTS, isDemoMode } from '../demo/demoMode.js';
 
 export function Login() {
   const { usuario, login } = useAuth();
@@ -57,6 +59,39 @@ export function Login() {
         </div>
         <h1>Entrar</h1>
         <p className="page-subtitle">Acesse com o e-mail e a senha da sua conta.</p>
+        <DemoBanner />
+        {isDemoMode() && (
+          <div className="demo-accounts">
+            <p>
+              <strong>Contas de demonstração</strong> — toque em uma para preencher:
+            </p>
+            <ul>
+              {DEMO_ACCOUNTS.map((conta) => (
+                <li key={conta.email}>
+                  <button
+                    type="button"
+                    className="demo-account-btn"
+                    onClick={() => {
+                      setEmail(conta.email);
+                      setSenha(conta.senha);
+                      setErro(null);
+                      setErrosCampo({});
+                    }}
+                  >
+                    <span>{conta.rotulo}</span>
+                    <code>
+                      {conta.email} · {conta.senha}
+                    </code>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="demo-accounts-hint">
+              No primeiro acesso, o sistema pede a configuração da verificação em duas etapas — na
+              demonstração, qualquer código de 6 dígitos é aceito. Ou crie uma conta nova abaixo.
+            </p>
+          </div>
+        )}
         <ErrorAlert error={erro} />
         <Field label="E-mail" error={errosCampo.email}>
           <input
