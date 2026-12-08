@@ -4,16 +4,24 @@ import { api, qs } from '../api/client.js';
 import { useApi, pageContent, pageMeta } from '../hooks/useApi.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { formatDataHora, formatMoeda } from '../utils/format.js';
+import { maskMoedaInput, moedaParaInput, parseMoedaInput } from '../utils/masks.js';
+import { csvFilename, exportCsv, fetchAllPages } from '../utils/csv.js';
+import { sortParam, toggleSort } from '../utils/table.js';
+import { useDebouncedValue } from '../hooks/useDebouncedValue.js';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts.js';
+import { useToast } from '../components/Toast.jsx';
 import { canWriteProdutos } from '../utils/roles.js';
 import {
   ConfirmDialog,
   EmptyState,
   ErrorAlert,
+  ExportCsvButton,
   Field,
   Modal,
   PageHeader,
   Pagination,
   SkeletonRows,
+  SortableTh,
   StatusBadge,
   SuccessAlert,
 } from '../components/ui.jsx';
@@ -21,7 +29,7 @@ import {
 const FORM_VAZIO = { sku: '', nome: '', descricao: '', precoVenda: '', estoqueMinimo: 0, unidade: 'UN' };
 
 function ProdutoForm({ inicial, onSave, onCancel, busy, erroServidor }) {
-  const [form, setForm] = useState({ ...FORM_VAZIO, ...inicial });
+  const [form, setForm] = useState(() => ({ ...FORM_VAZIO, ...inicial, precoVenda: moedaParaInput(inicial?.precoVenda) }));
   const [erros, setErros] = useState({});
   const set = (c, v) => setForm((f) => ({ ...f, [c]: v }));
 
@@ -30,7 +38,7 @@ function ProdutoForm({ inicial, onSave, onCancel, busy, erroServidor }) {
     const v = {};
     if (!form.sku?.trim()) v.sku = 'Informe o SKU.';
     if (!form.nome?.trim()) v.nome = 'Informe o nome do produto.';
-    if (form.precoVenda === '' || Number(form.precoVenda) < 0) v.precoVenda = 'Informe um preço válido (≥ 0).';
+    if (form.precoVenda === '' || Number.isNaN(parseMoedaInput(form.precoVenda)) || parseMoedaInput(form.precoVenda) < 0) v.precoVenda = 'Informe um preço válido (≥ 0).';
     if (Number(form.estoqueMinimo) < 0) v.estoqueMinimo = 'O estoque mínimo não pode ser negativo.';
     setErros(v);
     if (Object.keys(v).length) return;
@@ -38,7 +46,7 @@ function ProdutoForm({ inicial, onSave, onCancel, busy, erroServidor }) {
       sku: form.sku.trim(),
       nome: form.nome.trim(),
       descricao: form.descricao || '',
-      precoVenda: Number(form.precoVenda),
+      precoVenda: parseMoedaInput(form.precoVenda),
       estoqueMinimo: Number(form.estoqueMinimo) || 0,
       unidade: form.unidade || 'UN',
     });
@@ -55,7 +63,7 @@ function ProdutoForm({ inicial, onSave, onCancel, busy, erroServidor }) {
           <input value={form.nome} onChange={(e) => set('nome', e.target.value)} />
         </Field>
         <Field label="Preço de venda (R$) *" error={erros.precoVenda}>
-          <input type="number" min="0" step="0.01" value={form.precoVenda} onChange={(e) => set('precoVenda', e.target.value)} />
+          <input value={form.precoVenda} onChange={(e) => set('precoVenda', maskMoedaInput(e.target.value))} placeholder="0,00" inputMode="numeric" aria-label="Preço de venda em reais" />
         </Field>
         <Field label="Estoque mínimo" error={erros.estoqueMinimo}>
           <input type="number" min="0" step="1" value={form.estoqueMinimo} onChange={(e) => set('estoqueMinimo', e.target.value)} />
@@ -92,7 +100,7 @@ export function MovimentacaoForm({ produto, onDone, onCancel }) {
     e.preventDefault();
     const v = {};
     if (!quantidade || Number(quantidade) <= 0) v.quantidade = 'Informe uma quantidade maior que zero.';
-    if (tipo === 'ENTRADA' && (custoUnitario === '' || Number(custoUnitario) < 0)) v.custoUnitario = 'O custo unitário é obrigatório na entrada.';
+    if (tipo === 'ENTRADA' && (custoUnitario === '' || Number.isNaN(parseMoedaInput(custoUnitario)) || parseMoedaInput(custoUnitario) < 0)) v.custoUnitario = 'O custo unitário é obrigatório na entrada.';
     setErros(v);
     if (Object.keys(v).length) return;
     setBusy(true);
@@ -101,7 +109,7 @@ export function MovimentacaoForm({ produto, onDone, onCancel }) {
       await api.post(`/produtos/${produto.id}/movimentacoes`, {
         tipo,
         quantidade: Number(quantidade),
-        custoUnitario: tipo === 'ENTRADA' ? Number(custoUnitario) : undefined,
+        custoUnitario: tipo === 'ENTRADA' ? parseMoedaInput(custoUnitario) : undefined,
         motivo,
       });
       onDone();
@@ -131,7 +139,7 @@ export function MovimentacaoForm({ produto, onDone, onCancel }) {
         </Field>
         {tipo === 'ENTRADA' && (
           <Field label="Custo unitário (R$) *" error={erros.custoUnitario} hint="Recalcula o custo médio ponderado.">
-            <input type="number" min="0" step="0.01" value={custoUnitario} onChange={(e) => setCustoUnitario(e.target.value)} />
+            <input value={custoUnitario} onChange={(e) => setCustoUnitario(maskMoedaInput(e.target.value))} placeholder="0,00" inputMode="numeric" aria-label="Custo unitário em reais" />
           </Field>
         )}
         <Field label="Motivo">
@@ -153,8 +161,11 @@ export function MovimentacaoForm({ produto, onDone, onCancel }) {
 export function Produtos() {
   const { papel } = useAuth();
   const [searchParams] = useSearchParams();
+  const { toastSucesso, toastErro } = useToast();
   const [busca, setBusca] = useState('');
-  const [buscaAplicada, setBuscaAplicada] = useState('');
+  const buscaAplicada = useDebouncedValue(busca.trim(), 350);
+  const [sort, setSort] = useState({ chave: 'nome', dir: 'asc' });
+  const [exportando, setExportando] = useState(false);
   const [abaixoMinimo, setAbaixoMinimo] = useState(searchParams.get('abaixoMinimo') === '1');
   const [page, setPage] = useState(0);
   const [editando, setEditando] = useState(null);
@@ -165,11 +176,45 @@ export function Produtos() {
   const [sucesso, setSucesso] = useState(null);
 
   const { data, loading, error, reload } = useApi(
-    `/produtos${qs({ busca: buscaAplicada, abaixoMinimo: abaixoMinimo || undefined, page, size: 10, sort: 'nome,asc' })}`,
+    `/produtos${qs({ busca: buscaAplicada, abaixoMinimo: abaixoMinimo || undefined, page, size: 10, sort: sortParam(sort, 'nome,asc') })}`,
   );
   const lista = pageContent(data);
   const meta = pageMeta(data);
   const podeEscrever = canWriteProdutos(papel);
+
+  useKeyboardShortcuts({
+    onNew: podeEscrever && !editando ? () => { setEditando({}); setSucesso(null); } : undefined,
+  });
+
+  const aoOrdenar = (chave) => {
+    setSort((atual) => toggleSort(atual, chave));
+    setPage(0);
+  };
+
+  const exportar = async () => {
+    setExportando(true);
+    try {
+      const todos = await fetchAllPages(
+        (pg, size) => `/produtos${qs({ busca: buscaAplicada, abaixoMinimo: abaixoMinimo || undefined, page: pg, size, sort: sortParam(sort, 'nome,asc') })}`,
+        (path) => api.get(path),
+      );
+      const n = exportCsv(csvFilename('produtos'), [
+        { header: 'SKU', value: 'sku' },
+        { header: 'Produto', value: 'nome' },
+        { header: 'Preço de venda', value: (pr) => formatMoeda(pr.precoVenda) },
+        { header: 'Custo médio', value: (pr) => formatMoeda(pr.custoMedio) },
+        { header: 'Estoque atual', value: 'estoqueAtual' },
+        { header: 'Estoque mínimo', value: 'estoqueMinimo' },
+        { header: 'Unidade', value: 'unidade' },
+        { header: 'Situação', value: (pr) => (pr.ativo === false ? 'Inativo' : 'Ativo') },
+      ], todos);
+      toastSucesso(`${n} produto(s) exportado(s) para CSV.`);
+    } catch (e) {
+      toastErro(e.message || 'Não foi possível exportar o CSV.');
+    } finally {
+      setExportando(false);
+    }
+  };
 
   const salvar = async (payload) => {
     setBusy(true);
@@ -179,6 +224,7 @@ export function Produtos() {
       else await api.post('/produtos', payload);
       setEditando(null);
       setSucesso('Produto salvo com sucesso.');
+      toastSucesso('Produto salvo com sucesso.');
       reload();
     } catch (e) {
       setErroAcao(e);
@@ -193,6 +239,7 @@ export function Produtos() {
       await api.delete(`/produtos/${excluindo.id}`);
       setExcluindo(null);
       setSucesso('Produto inativado.');
+      toastSucesso('Produto inativado.');
       reload();
     } catch (e) {
       setErroAcao(e);
@@ -208,10 +255,15 @@ export function Produtos() {
         title="Produtos / Estoque"
         subtitle="Catálogo, saldos e movimentações de estoque."
         actions={
-          podeEscrever && !editando ? (
-            <button type="button" className="btn btn-primary" onClick={() => { setEditando({}); setSucesso(null); }}>
-              + Novo produto
-            </button>
+          !editando ? (
+            <>
+              <ExportCsvButton onExport={exportar} busy={exportando} />
+              {podeEscrever && (
+                <button type="button" className="btn btn-primary" onClick={() => { setEditando({}); setSucesso(null); }}>
+                  + Novo produto
+                </button>
+              )}
+            </>
           ) : null
         }
       />
@@ -225,16 +277,15 @@ export function Produtos() {
         </div>
       ) : (
         <div className="card">
-          <form
-            className="toolbar"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setPage(0);
-              setBuscaAplicada(busca.trim());
-            }}
-          >
+          <div className="toolbar">
             <Field label="Buscar por nome ou SKU">
-              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Digite e pressione Buscar" />
+              <input
+                data-search-input
+                value={busca}
+                onChange={(e) => { setBusca(e.target.value); setPage(0); }}
+                placeholder="Digite para buscar… (atalho: /)"
+                aria-label="Buscar produtos por nome ou SKU"
+              />
             </Field>
             <Field label="Somente abaixo do mínimo">
               <input
@@ -247,10 +298,8 @@ export function Produtos() {
                 aria-label="Somente produtos abaixo do estoque mínimo"
               />
             </Field>
-            <button type="submit" className="btn btn-primary">
-              Buscar
-            </button>
-          </form>
+          </div>
+          <p className="shortcut-hint">Atalhos: <kbd>/</kbd> busca · <kbd>n</kbd> novo produto</p>
 
           <ErrorAlert error={error} onRetry={reload} />
           {loading ? (
@@ -262,11 +311,11 @@ export function Produtos() {
               <table>
                 <thead>
                   <tr>
-                    <th>SKU</th>
-                    <th>Produto</th>
-                    <th className="num">Preço de venda</th>
+                    <SortableTh label="SKU" chave="sku" sort={sort} onSort={aoOrdenar} />
+                    <SortableTh label="Produto" chave="nome" sort={sort} onSort={aoOrdenar} />
+                    <SortableTh label="Preço de venda" chave="precoVenda" sort={sort} onSort={aoOrdenar} className="num" />
                     <th className="num">Custo médio</th>
-                    <th className="num">Estoque</th>
+                    <SortableTh label="Estoque" chave="estoqueAtual" sort={sort} onSort={aoOrdenar} className="num" />
                     <th className="num">Mínimo</th>
                     <th>Situação</th>
                     <th>Ações</th>

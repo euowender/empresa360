@@ -20,7 +20,7 @@ flowchart LR
 ```
 
 - **Backend** (`backend/`): Spring Web + Data JPA + Security (JWT HS256 stateless, BCrypt) + Validation + Flyway + springdoc-openapi. Erros em ProblemDetail (RFC 7807), dinheiro em `BigDecimal`, lock otimista (`@Version`) nas entidades principais.
-- **Frontend** (`frontend/`): React 18 + Vite em JavaScript puro (`.jsx`), react-router, gráficos em SVG próprio, formatação pt-BR. Consome a API real com JWT; menu e rotas respeitam o papel do usuário.
+- **Frontend** (`frontend/`): React 18 + Vite em JavaScript puro (`.jsx`), react-router, gráficos SVG interativos (tooltip em hover/foco, pontos acessíveis por teclado e tabela de dados para leitores de tela), formatação pt-BR. Consome a API real com JWT; menu e rotas respeitam o papel do usuário. Dashboard com seletor de período (7/30/90 dias) e variação percentual vs. período anterior; listas com busca instantânea (debounce), ordenação clicável e **exportação CSV** respeitando os filtros; tema claro/escuro persistido; atalhos de teclado (`/` busca, `n` novo registro); toasts de sucesso/erro; máscaras de CPF/CNPJ, telefone, CEP e moeda em JS puro — tudo sem dependências novas.
 - **Banco**: PostgreSQL em produção; H2 nos perfis `dev`/`test`. Migrações Flyway versionadas com tabelas, FKs, índices, constraints e views de relatório.
 
 ## Módulos
@@ -96,7 +96,7 @@ Contrato completo em [`CONTRATO-API.md`](CONTRATO-API.md); documentação intera
 
 ```bash
 cd backend && bash ./mvnw verify   # 259 testes (unitários + integração MockMvc/H2)
-cd frontend && npm test            # 60 testes (Vitest + Testing Library)
+cd frontend && npm test            # 102 testes (Vitest + Testing Library)
 cd frontend && npm run build
 ```
 

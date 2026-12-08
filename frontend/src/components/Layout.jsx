@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { menuForRole } from '../utils/roles.js';
 import { PAPEL_LABELS } from '../utils/format.js';
+import { ThemeToggle } from './Theme.jsx';
 
 export function Sidebar({ open, onNavigate }) {
   const { usuario, papel, logout } = useAuth();
@@ -46,6 +47,7 @@ export function Sidebar({ open, onNavigate }) {
             {PAPEL_LABELS[papel] || papel} · {usuario?.email}
           </small>
         </div>
+        <ThemeToggle />
         <button type="button" className="btn btn-ghost btn-sm" onClick={handleLogout}>
           Sair
         </button>

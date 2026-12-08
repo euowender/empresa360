@@ -1,20 +1,27 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, qs } from '../api/client.js';
 import { useApi, pageContent, pageMeta } from '../hooks/useApi.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { formatData, formatDataHora, formatMoeda, hojeISO } from '../utils/format.js';
 import { canWritePedidos, maxDescontoPercentual } from '../utils/roles.js';
+import { csvFilename, exportCsv, fetchAllPages } from '../utils/csv.js';
+import { filterRows, sortParam, toggleSort } from '../utils/table.js';
+import { useDebouncedValue } from '../hooks/useDebouncedValue.js';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts.js';
+import { useToast } from '../components/Toast.jsx';
 import { ItensEditor, TotaisBox, validarItens } from '../components/ItensEditor.jsx';
 import {
   ConfirmDialog,
   EmptyState,
   ErrorAlert,
+  ExportCsvButton,
   Field,
   Modal,
   PageHeader,
   Pagination,
   SkeletonRows,
+  SortableTh,
   StatusBadge,
   SuccessAlert,
 } from '../components/ui.jsx';
@@ -23,11 +30,54 @@ const STATUS_PEDIDO = ['RASCUNHO', 'CONFIRMADO', 'FATURADO', 'ENTREGUE', 'CANCEL
 
 export function Pedidos() {
   const { papel } = useAuth();
+  const navigate = useNavigate();
+  const { toastSucesso, toastErro } = useToast();
   const [status, setStatus] = useState('');
+  const [busca, setBusca] = useState('');
+  const buscaDebounced = useDebouncedValue(busca, 300);
+  const [sort, setSort] = useState({ chave: 'criadoEm', dir: 'desc' });
   const [page, setPage] = useState(0);
-  const { data, loading, error, reload } = useApi(`/pedidos${qs({ status, page, size: 10, sort: 'criadoEm,desc' })}`);
-  const lista = pageContent(data);
+  const [exportando, setExportando] = useState(false);
+  const { data, loading, error, reload } = useApi(`/pedidos${qs({ status, page, size: 10, sort: sortParam(sort, 'criadoEm,desc') })}`);
+  const listaBruta = pageContent(data);
   const meta = pageMeta(data);
+  // A API de pedidos não tem busca textual: filtra a página atual por cliente/número.
+  const lista = useMemo(
+    () => filterRows(listaBruta, buscaDebounced, [(p) => p.cliente?.nome, (p) => p.numero ?? p.id, 'status']),
+    [listaBruta, buscaDebounced],
+  );
+
+  useKeyboardShortcuts({ onNew: canWritePedidos(papel) ? () => navigate('/pedidos/novo') : undefined });
+
+  const aoOrdenar = (chave) => {
+    setSort((atual) => toggleSort(atual, chave));
+    setPage(0);
+  };
+
+  const exportar = async () => {
+    setExportando(true);
+    try {
+      const todos = await fetchAllPages(
+        (pg, size) => `/pedidos${qs({ status, page: pg, size, sort: sortParam(sort, 'criadoEm,desc') })}`,
+        (path) => api.get(path),
+      );
+      const filtrados = filterRows(todos, buscaDebounced, [(p) => p.cliente?.nome, (p) => p.numero ?? p.id, 'status']);
+      const n = exportCsv(csvFilename('pedidos'), [
+        { header: 'Número', value: (p) => p.numero ?? p.id },
+        { header: 'Cliente', value: (p) => p.cliente?.nome || '' },
+        { header: 'Data', value: (p) => formatData(p.criadoEm) },
+        { header: 'Status', value: 'status' },
+        { header: 'Subtotal', value: (p) => formatMoeda(p.subtotal) },
+        { header: 'Desconto %', value: 'descontoPercentual' },
+        { header: 'Total', value: (p) => formatMoeda(p.total) },
+      ], filtrados);
+      toastSucesso(`${n} pedido(s) exportado(s) para CSV.`);
+    } catch (e) {
+      toastErro(e.message || 'Não foi possível exportar o CSV.');
+    } finally {
+      setExportando(false);
+    }
+  };
 
   return (
     <>
@@ -35,15 +85,27 @@ export function Pedidos() {
         title="Pedidos de venda"
         subtitle="Acompanhe e gerencie os pedidos dos clientes."
         actions={
-          canWritePedidos(papel) ? (
-            <Link className="btn btn-primary" to="/pedidos/novo">
-              + Novo pedido
-            </Link>
-          ) : null
+          <>
+            <ExportCsvButton onExport={exportar} busy={exportando} />
+            {canWritePedidos(papel) && (
+              <Link className="btn btn-primary" to="/pedidos/novo">
+                + Novo pedido
+              </Link>
+            )}
+          </>
         }
       />
       <div className="card">
         <div className="toolbar">
+          <Field label="Buscar nesta página (cliente ou número)">
+            <input
+              data-search-input
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Digite para filtrar… (atalho: /)"
+              aria-label="Buscar pedidos por cliente ou número"
+            />
+          </Field>
           <Field label="Filtrar por status">
             <select
               value={status}
@@ -61,6 +123,7 @@ export function Pedidos() {
             </select>
           </Field>
         </div>
+        <p className="shortcut-hint">Atalhos: <kbd>/</kbd> busca · <kbd>n</kbd> novo pedido</p>
         <ErrorAlert error={error} onRetry={reload} />
         {loading ? (
           <SkeletonRows />
@@ -71,11 +134,11 @@ export function Pedidos() {
             <table>
               <thead>
                 <tr>
-                  <th>Número</th>
+                  <SortableTh label="Número" chave="id" sort={sort} onSort={aoOrdenar} />
                   <th>Cliente</th>
-                  <th>Data</th>
+                  <SortableTh label="Data" chave="criadoEm" sort={sort} onSort={aoOrdenar} />
                   <th>Status</th>
-                  <th className="num">Total</th>
+                  <SortableTh label="Total" chave="total" sort={sort} onSort={aoOrdenar} className="num" />
                   <th>Ações</th>
                 </tr>
               </thead>

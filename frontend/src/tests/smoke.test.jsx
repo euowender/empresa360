@@ -38,7 +38,13 @@ describe('smoke do app', () => {
             totalProdutos: 35,
           },
         };
-        const corpo = respostas[url] ?? (String(url).includes('fluxo-caixa') ? { realizado: [], previsto: [] } : []);
+        const corpo =
+          respostas[url] ??
+          (String(url).includes('fluxo-caixa')
+            ? { realizado: [], previsto: [] }
+            : String(url).includes('vendas-por-periodo')
+              ? [{ periodo: '2026-12-01', totalVendas: 15000, quantidadePedidos: 12 }]
+              : []);
         return { ok: true, status: 200, text: async () => JSON.stringify(corpo) };
       }),
     );
@@ -47,8 +53,8 @@ describe('smoke do app', () => {
         <App />
       </MemoryRouter>,
     );
-    await waitFor(() => expect(screen.getByText('Vendas do mês')).toBeInTheDocument());
-    expect(screen.getByText(/15\.000,00/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Vendas (30 dias)')).toBeInTheDocument());
+    expect(screen.getAllByText(/15\.000,00/).length).toBeGreaterThan(0);
     expect(screen.getByText('Produtos abaixo do mínimo')).toBeInTheDocument();
     // Menu completo do ADMIN
     expect(screen.getByText('Usuários')).toBeInTheDocument();

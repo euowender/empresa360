@@ -203,7 +203,8 @@ describe('MovimentacaoForm', () => {
     const onDone = vi.fn();
     render(<MovimentacaoForm produto={{ id: 1, nome: 'Teclado', estoqueAtual: 5, unidade: 'UN' }} onDone={onDone} onCancel={() => {}} />);
     await user.type(screen.getByLabelText(/Quantidade/), '10');
-    await user.type(screen.getByLabelText(/Custo unitário/), '42.5');
+    // Campo com máscara de moeda: dígitos são centavos ("4250" -> 42,50).
+    await user.type(screen.getByLabelText(/Custo unitário/), '4250');
     await user.click(screen.getByRole('button', { name: /Registrar movimentação/ }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     const [url, opts] = fetchMock.mock.calls[0];

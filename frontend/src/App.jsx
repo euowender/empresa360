@@ -1,5 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthContext.jsx';
+import { ThemeProvider } from './components/Theme.jsx';
+import { ToastProvider } from './components/Toast.jsx';
 import { Layout } from './components/Layout.jsx';
 import { ProtectedRoute } from './components/ProtectedRoute.jsx';
 import { Login } from './pages/Login.jsx';
@@ -14,8 +16,10 @@ import { Auditoria, Usuarios } from './pages/Admin.jsx';
 
 export default function App() {
   return (
-    <AuthProvider>
-      <Routes>
+    <ThemeProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <Routes>
         <Route path="/login" element={<Login />} />
         <Route
           element={
@@ -62,7 +66,9 @@ export default function App() {
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
-      </Routes>
-    </AuthProvider>
+          </Routes>
+        </AuthProvider>
+      </ToastProvider>
+    </ThemeProvider>
   );
 }

@@ -2,16 +2,23 @@ import { useMemo, useState } from 'react';
 import { api, qs } from '../api/client.js';
 import { useApi, pageContent, pageMeta } from '../hooks/useApi.js';
 import { formatData, formatMoeda, hojeISO } from '../utils/format.js';
+import { maskMoedaInput, parseMoedaInput } from '../utils/masks.js';
+import { csvFilename, exportCsv, fetchAllPages } from '../utils/csv.js';
+import { sortParam, toggleSort } from '../utils/table.js';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts.js';
+import { useToast } from '../components/Toast.jsx';
 import { BarChart } from '../components/charts.jsx';
 import { rotuloPeriodo } from './Dashboard.jsx';
 import {
   EmptyState,
   ErrorAlert,
+  ExportCsvButton,
   Field,
   Modal,
   PageHeader,
   Pagination,
   SkeletonRows,
+  SortableTh,
   StatusBadge,
   SuccessAlert,
 } from '../components/ui.jsx';
@@ -81,14 +88,14 @@ function LancamentoForm({ tipo, onDone, onCancel }) {
     e.preventDefault();
     const v = {};
     if (!descricao.trim()) v.descricao = 'Descreva o lançamento.';
-    if (!valor || Number(valor) <= 0) v.valor = 'Informe um valor maior que zero.';
+    if (!valor || Number.isNaN(parseMoedaInput(valor)) || parseMoedaInput(valor) <= 0) v.valor = 'Informe um valor maior que zero.';
     if (!vencimento) v.vencimento = 'Informe o vencimento.';
     setErros(v);
     if (Object.keys(v).length) return;
     setBusy(true);
     setErro(null);
     try {
-      await api.post(`/financeiro/${tipo}`, { descricao: descricao.trim(), valor: Number(valor), vencimento });
+      await api.post(`/financeiro/${tipo}`, { descricao: descricao.trim(), valor: parseMoedaInput(valor), vencimento });
       onDone();
     } catch (err) {
       setErro(err);
@@ -104,7 +111,7 @@ function LancamentoForm({ tipo, onDone, onCancel }) {
         <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder={tipo === 'receber' ? 'Ex.: serviço avulso' : 'Ex.: aluguel'} />
       </Field>
       <Field label="Valor (R$) *" error={erros.valor}>
-        <input type="number" min="0" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} />
+        <input value={valor} onChange={(e) => setValor(maskMoedaInput(e.target.value))} placeholder="0,00" inputMode="numeric" aria-label="Valor em reais" />
       </Field>
       <Field label="Vencimento *" error={erros.vencimento}>
         <input type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} />
@@ -122,18 +129,53 @@ function LancamentoForm({ tipo, onDone, onCancel }) {
 }
 
 function ContasTab({ tipo }) {
+  const { toastSucesso, toastErro } = useToast();
   const [status, setStatus] = useState('');
   const [de, setDe] = useState('');
   const [ate, setAte] = useState('');
   const [aplicado, setAplicado] = useState({ status: '', de: '', ate: '' });
   const [page, setPage] = useState(0);
+  const [sort, setSort] = useState({ chave: 'vencimento', dir: 'asc' });
+  const [exportando, setExportando] = useState(false);
   const [baixando, setBaixando] = useState(null);
   const [lancando, setLancando] = useState(false);
   const [sucesso, setSucesso] = useState(null);
 
   const { data, loading, error, reload } = useApi(
-    `/financeiro/${tipo}${qs({ status: aplicado.status, de: aplicado.de, ate: aplicado.ate, page, size: 10, sort: 'vencimento,asc' })}`,
+    `/financeiro/${tipo}${qs({ status: aplicado.status, de: aplicado.de, ate: aplicado.ate, page, size: 10, sort: sortParam(sort, 'vencimento,asc') })}`,
   );
+
+  useKeyboardShortcuts({ onNew: () => setLancando(true) });
+
+  const aoOrdenar = (chave) => {
+    setSort((atual) => toggleSort(atual, chave));
+    setPage(0);
+  };
+
+  const exportar = async () => {
+    setExportando(true);
+    try {
+      const todas = await fetchAllPages(
+        (pg, size) => `/financeiro/${tipo}${qs({ status: aplicado.status, de: aplicado.de, ate: aplicado.ate, page: pg, size, sort: sortParam(sort, 'vencimento,asc') })}`,
+        (path) => api.get(path),
+      );
+      const n = exportCsv(csvFilename(`contas-${tipo}`), [
+        { header: 'Descrição', value: 'descricao' },
+        { header: 'Parcela', value: (c) => (c.totalParcelas ? `${c.parcelaNumero}/${c.totalParcelas}` : '') },
+        { header: 'Vencimento', value: (c) => formatData(c.vencimento) },
+        { header: 'Valor', value: (c) => formatMoeda(c.valor) },
+        { header: 'Status', value: 'status' },
+        { header: 'Pago em', value: (c) => formatData(c.pagoEm) },
+        { header: 'Forma de pagamento', value: 'formaPagamento' },
+        { header: 'Origem', value: 'origemTipo' },
+      ], todas);
+      toastSucesso(`${n} conta(s) exportada(s) para CSV.`);
+    } catch (e) {
+      toastErro(e.message || 'Não foi possível exportar o CSV.');
+    } finally {
+      setExportando(false);
+    }
+  };
   const lista = pageContent(data);
   const meta = pageMeta(data);
   const totalAberto = useMemo(
@@ -144,6 +186,7 @@ function ContasTab({ tipo }) {
   return (
     <div>
       <div className="page-actions" style={{ justifyContent: 'flex-end', marginBottom: 10 }}>
+        <ExportCsvButton onExport={exportar} busy={exportando} />
         <button type="button" className="btn btn-primary" onClick={() => setLancando(true)}>
           + Lançamento manual
         </button>
@@ -189,10 +232,10 @@ function ContasTab({ tipo }) {
             <table>
               <thead>
                 <tr>
-                  <th>Descrição</th>
+                  <SortableTh label="Descrição" chave="descricao" sort={sort} onSort={aoOrdenar} />
                   <th>Parcela</th>
-                  <th>Vencimento</th>
-                  <th className="num">Valor</th>
+                  <SortableTh label="Vencimento" chave="vencimento" sort={sort} onSort={aoOrdenar} />
+                  <SortableTh label="Valor" chave="valor" sort={sort} onSort={aoOrdenar} className="num" />
                   <th>Status</th>
                   <th>Baixa</th>
                   <th>Ações</th>
@@ -235,6 +278,7 @@ function ContasTab({ tipo }) {
             onDone={() => {
               setBaixando(null);
               setSucesso('Baixa registrada com sucesso.');
+              toastSucesso('Baixa registrada com sucesso.');
               reload();
             }}
           />

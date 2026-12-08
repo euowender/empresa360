@@ -4,7 +4,10 @@ import { useApi, pageContent } from '../hooks/useApi.js';
 import { formatData, formatMoeda, hojeISO } from '../utils/format.js';
 import { BarChart } from '../components/charts.jsx';
 import { rotuloPeriodo } from './Dashboard.jsx';
-import { EmptyState, ErrorAlert, Field, PageHeader, SkeletonRows, StatusBadge } from '../components/ui.jsx';
+import { EmptyState, ErrorAlert, ExportCsvButton, Field, PageHeader, Pagination, SkeletonRows, SortableTh, StatusBadge } from '../components/ui.jsx';
+import { csvFilename, exportCsv } from '../utils/csv.js';
+import { paginateClient, sortRows, toggleSort } from '../utils/table.js';
+import { useToast } from '../components/Toast.jsx';
 
 function inicioDoAno() {
   return `${new Date().getFullYear()}-01-01`;
@@ -15,8 +18,22 @@ function VendasPeriodo() {
   const [ate, setAte] = useState(hojeISO());
   const [agrupar, setAgrupar] = useState('MES');
   const [aplicado, setAplicado] = useState({ de, ate, agrupar });
+  const { toastSucesso } = useToast();
+  const [sort, setSort] = useState({ chave: 'periodo', dir: 'asc' });
+  const [page, setPage] = useState(0);
   const { data, loading, error, reload } = useApi(`/relatorios/vendas-por-periodo${qs(aplicado)}`);
   const linhas = Array.isArray(data) ? data : [];
+  const ordenadas = useMemo(() => sortRows(linhas, sort.chave, sort.dir), [linhas, sort]);
+  const pagina = useMemo(() => paginateClient(ordenadas, page, 12), [ordenadas, page]);
+  const aoOrdenar = (chave) => { setSort((a) => toggleSort(a, chave)); setPage(0); };
+  const exportar = () => {
+    const n = exportCsv(csvFilename('vendas-por-periodo'), [
+      { header: 'Período', value: (v) => rotuloPeriodo(v.periodo) },
+      { header: 'Pedidos', value: 'quantidadePedidos' },
+      { header: 'Total de vendas', value: (v) => formatMoeda(v.totalVendas) },
+    ], ordenadas);
+    toastSucesso(`${n} linha(s) exportada(s) para CSV.`);
+  };
 
   const chart = useMemo(
     () =>
@@ -54,6 +71,7 @@ function VendasPeriodo() {
         <button type="submit" className="btn btn-primary">
           Gerar
         </button>
+        <ExportCsvButton onExport={exportar} disabled={linhas.length === 0} />
       </form>
       <ErrorAlert error={error} onRetry={reload} />
       {loading ? (
@@ -67,13 +85,13 @@ function VendasPeriodo() {
             <table>
               <thead>
                 <tr>
-                  <th>Período</th>
-                  <th className="num">Pedidos</th>
-                  <th className="num">Total de vendas</th>
+                  <SortableTh label="Período" chave="periodo" sort={sort} onSort={aoOrdenar} />
+                  <SortableTh label="Pedidos" chave="quantidadePedidos" sort={sort} onSort={aoOrdenar} className="num" />
+                  <SortableTh label="Total de vendas" chave="totalVendas" sort={sort} onSort={aoOrdenar} className="num" />
                 </tr>
               </thead>
               <tbody>
-                {linhas.map((v, i) => (
+                {pagina.content.map((v, i) => (
                   <tr key={i}>
                     <td>{rotuloPeriodo(v.periodo)}</td>
                     <td className="num">{v.quantidadePedidos}</td>
@@ -82,7 +100,7 @@ function VendasPeriodo() {
                 ))}
                 <tr>
                   <td>
-                    <strong>Total</strong>
+                    <strong>Total geral</strong>
                   </td>
                   <td className="num">
                     <strong>{pedidosGeral}</strong>
@@ -94,6 +112,7 @@ function VendasPeriodo() {
               </tbody>
             </table>
           </div>
+          <Pagination page={pagina.page} totalPages={pagina.totalPages} totalElements={pagina.totalElements} onChange={setPage} />
         </>
       )}
     </section>
@@ -101,6 +120,7 @@ function VendasPeriodo() {
 }
 
 function TopProdutos() {
+  const { toastSucesso } = useToast();
   const [limite, setLimite] = useState(10);
   const { data, loading, error, reload } = useApi(`/relatorios/top-produtos${qs({ limite })}`);
   const linhas = Array.isArray(data) ? data : [];
@@ -116,6 +136,17 @@ function TopProdutos() {
             <option value={20}>Top 20</option>
           </select>
         </Field>
+        <ExportCsvButton
+          disabled={linhas.length === 0}
+          onExport={() => {
+            const n = exportCsv(csvFilename('top-produtos'), [
+              { header: 'Produto', value: 'nome' },
+              { header: 'Quantidade vendida', value: 'quantidadeVendida' },
+              { header: 'Receita', value: (pr) => formatMoeda(pr.receita) },
+            ], linhas);
+            toastSucesso(`${n} produto(s) exportado(s) para CSV.`);
+          }}
+        />
       </div>
       <ErrorAlert error={error} onRetry={reload} />
       {loading ? (
@@ -151,6 +182,7 @@ function TopProdutos() {
 }
 
 function TopClientes() {
+  const { toastSucesso } = useToast();
   const [limite, setLimite] = useState(10);
   const { data, loading, error, reload } = useApi(`/relatorios/top-clientes${qs({ limite })}`);
   const linhas = Array.isArray(data) ? data : [];
@@ -166,6 +198,17 @@ function TopClientes() {
             <option value={20}>Top 20</option>
           </select>
         </Field>
+        <ExportCsvButton
+          disabled={linhas.length === 0}
+          onExport={() => {
+            const n = exportCsv(csvFilename('top-clientes'), [
+              { header: 'Cliente', value: 'nome' },
+              { header: 'Pedidos', value: 'pedidos' },
+              { header: 'Total comprado', value: (c) => formatMoeda(c.totalComprado) },
+            ], linhas);
+            toastSucesso(`${n} cliente(s) exportado(s) para CSV.`);
+          }}
+        />
       </div>
       <ErrorAlert error={error} onRetry={reload} />
       {loading ? (

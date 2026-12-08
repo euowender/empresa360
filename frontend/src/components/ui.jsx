@@ -149,6 +149,53 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Confirmar', busy
   );
 }
 
+/** Cabeçalho de coluna ordenável (clique alterna asc/desc; aria-sort para leitores de tela). */
+export function SortableTh({ label, chave, sort, onSort, className }) {
+  const ativa = sort?.chave === chave;
+  const ariaSort = ativa ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined;
+  return (
+    <th className={className} aria-sort={ariaSort}>
+      <button
+        type="button"
+        className="th-sort"
+        onClick={() => onSort(chave)}
+        aria-label={`Ordenar por ${label}${ativa ? (sort.dir === 'asc' ? ' (crescente)' : ' (decrescente)') : ''}`}
+      >
+        {label}
+        <span aria-hidden="true">{ativa ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ' ↕'}</span>
+      </button>
+    </th>
+  );
+}
+
+/** Botão padrão de exportação CSV. */
+export function ExportCsvButton({ onExport, busy, disabled }) {
+  return (
+    <button type="button" className="btn btn-ghost" onClick={onExport} disabled={busy || disabled} aria-label="Exportar lista atual para CSV">
+      {busy ? 'Exportando…' : '⬇ Exportar CSV'}
+    </button>
+  );
+}
+
+/** Seletor de período (7/30/90 dias) usado no dashboard e relatórios. */
+export function PeriodoSelector({ dias, onChange, opcoes = [7, 30, 90] }) {
+  return (
+    <div className="periodo-selector" role="group" aria-label="Período">
+      {opcoes.map((d) => (
+        <button
+          key={d}
+          type="button"
+          className={`btn btn-sm ${dias === d ? 'btn-primary' : 'btn-ghost'}`}
+          aria-pressed={dias === d}
+          onClick={() => onChange(d)}
+        >
+          {d} dias
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function PageHeader({ title, subtitle, actions }) {
   return (
     <div className="page-header">
