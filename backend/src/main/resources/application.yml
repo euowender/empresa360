@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: empresa360-backend
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+app:
+  jwt:
+    # Valor apenas de desenvolvimento/teste. Em produção defina JWT_SECRET (32+ caracteres).
+    secret: ${JWT_SECRET:segredo-de-desenvolvimento-empresa360-troque-em-producao}
+    expiracao-horas: ${JWT_EXPIRACAO_HORAS:8}
+  seed:
+    enabled: ${SEED_ENABLED:false}

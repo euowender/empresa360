@@ -1,0 +1,20 @@
+# Java / Maven
+backend/target/
+*.class
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+
+# Ambiente e segredos
+.env
+*.local
+
+# IDE / SO
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Logs
+*.log
