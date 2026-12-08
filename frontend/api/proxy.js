@@ -1,4 +1,4 @@
-const BACKEND = 'https://fuzzy-rotary-phone-r4r9qgprvgp9hwpr7-8080.app.github.dev';
+const BACKEND = 'https://tuesday-rate-couple-vegas.trycloudflare.com';
 
 export default async function handler(req, res) {
   const p = req.query.__path || '';
