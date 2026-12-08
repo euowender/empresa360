@@ -29,7 +29,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String cabecalho = request.getHeader("Authorization");
         if (cabecalho != null && cabecalho.startsWith("Bearer ")) {
             try {
-                UsuarioAutenticado usuario = jwtService.autenticadoDe(jwtService.validar(cabecalho.substring(7)));
+                var claims = jwtService.validar(cabecalho.substring(7));
+                // Token de desafio 2FA nunca autentica a API: só conclui o segundo fator.
+                if (!jwtService.ehTokenDeAcesso(claims)) {
+                    SecurityContextHolder.clearContext();
+                    chain.doFilter(request, response);
+                    return;
+                }
+                UsuarioAutenticado usuario = jwtService.autenticadoDe(claims);
                 var autenticacao = new UsernamePasswordAuthenticationToken(
                         usuario, null, List.of(new SimpleGrantedAuthority("ROLE_" + usuario.papel().name())));
                 SecurityContextHolder.getContext().setAuthentication(autenticacao);

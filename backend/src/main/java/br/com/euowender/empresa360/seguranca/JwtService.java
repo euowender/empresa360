@@ -33,6 +33,13 @@ public class JwtService {
         this.relogio = relogio;
     }
 
+    /** Propósito do token de acesso completo (claim {@code proposito}). */
+    public static final String PROPOSITO_ACESSO = "acesso";
+    /** Propósito do token de desafio 2FA: NÃO autentica requisições da API. */
+    public static final String PROPOSITO_2FA = "2fa";
+    /** Validade do desafio 2FA: 5 minutos. */
+    public static final long DESAFIO_2FA_SEGUNDOS = 300;
+
     public String gerar(Usuario usuario) {
         Instant agora = relogio.instant();
         return Jwts.builder()
@@ -40,10 +47,48 @@ public class JwtService {
                 .claim("nome", usuario.getNome())
                 .claim("papel", usuario.getPapel().name())
                 .claim("uid", usuario.getId())
+                .claim("proposito", PROPOSITO_ACESSO)
                 .issuedAt(Date.from(agora))
                 .expiration(Date.from(agora.plusSeconds(expiracaoHoras * 3600)))
                 .signWith(chave)
                 .compact();
+    }
+
+    /**
+     * Token curto de desafio 2FA (5 min), emitido após e-mail/senha corretos.
+     * Só serve para os endpoints /api/auth/2fa/*; o filtro de autenticação o
+     * rejeita como token de acesso.
+     */
+    public String gerarDesafio2fa(Usuario usuario) {
+        return gerarDesafio2fa(usuario, relogio.instant(), DESAFIO_2FA_SEGUNDOS);
+    }
+
+    /** Variante com instante/TTL explícitos (usada em testes de expiração). */
+    public String gerarDesafio2fa(Usuario usuario, Instant agora, long ttlSegundos) {
+        return Jwts.builder()
+                .subject(usuario.getEmail())
+                .claim("uid", usuario.getId())
+                .claim("proposito", PROPOSITO_2FA)
+                .id(java.util.UUID.randomUUID().toString())
+                .issuedAt(Date.from(agora))
+                .expiration(Date.from(agora.plusSeconds(ttlSegundos)))
+                .signWith(chave)
+                .compact();
+    }
+
+    /** Valida um token de desafio 2FA e devolve suas claims. */
+    public Claims validarDesafio2fa(String token) {
+        Claims claims = validar(token);
+        if (!PROPOSITO_2FA.equals(claims.get("proposito", String.class))) {
+            throw new io.jsonwebtoken.JwtException("Token não é um desafio 2FA.");
+        }
+        return claims;
+    }
+
+    /** Verdadeiro se o token é de acesso (tokens antigos sem a claim contam como acesso). */
+    public boolean ehTokenDeAcesso(Claims claims) {
+        String proposito = claims.get("proposito", String.class);
+        return proposito == null || PROPOSITO_ACESSO.equals(proposito);
     }
 
     public Claims validar(String token) {

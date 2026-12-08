@@ -38,6 +38,8 @@ public abstract class BaseTest {
     @Autowired protected WebApplicationContext contexto;
     @Autowired protected UsuarioRepository usuarios;
     @Autowired protected PasswordEncoder passwordEncoder;
+    @Autowired protected br.com.euowender.empresa360.seguranca.TotpService totp;
+    @Autowired protected br.com.euowender.empresa360.seguranca.CriptografiaService criptografia;
     @Autowired @Qualifier("springSecurityFilterChain") protected Filter springSecurityFilterChain;
 
     protected MockMvc mvc;
@@ -63,13 +65,38 @@ public abstract class BaseTest {
         return usuarios.save(new Usuario("Usuário " + papel, email, passwordEncoder.encode(SENHA), papel, LocalDateTime.now()));
     }
 
+    /** Login completo: e-mail/senha → desafio → (configurar + ativar 2FA) → JWT de acesso. */
     protected String login(String email) throws Exception {
         MvcResult resultado = mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + email + "\",\"senha\":\"" + SENHA + "\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        return JsonPath.read(resultado.getResponse().getContentAsString(), "$.token");
+        String corpo = resultado.getResponse().getContentAsString();
+        String desafio = JsonPath.read(corpo, "$.desafioToken");
+        Boolean requerConfigurar = JsonPath.read(corpo, "$.requerConfigurar2fa");
+        if (Boolean.TRUE.equals(requerConfigurar)) {
+            MvcResult config = mvc.perform(post("/api/auth/2fa/configurar")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"desafioToken\":\"" + desafio + "\"}"))
+                    .andExpect(status().isOk()).andReturn();
+            String secret = JsonPath.read(config.getResponse().getContentAsString(), "$.secret");
+            MvcResult ativacao = mvc.perform(post("/api/auth/2fa/ativar")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"desafioToken\":\"" + desafio + "\",\"codigo\":\""
+                                    + totp.gerarCodigoAtual(secret) + "\"}"))
+                    .andExpect(status().isOk()).andReturn();
+            return JsonPath.read(ativacao.getResponse().getContentAsString(), "$.token");
+        }
+        // 2FA já ativo: o código vem do secret guardado no banco (decifrado pelo serviço nos testes).
+        Usuario usuario = usuarios.findByEmailIgnoreCase(email).orElseThrow();
+        String secret = criptografia.decifrar(usuario.getTotpSecretEncrypted());
+        MvcResult verificacao = mvc.perform(post("/api/auth/2fa/verificar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"desafioToken\":\"" + desafio + "\",\"codigo\":\""
+                                + totp.gerarCodigoAtual(secret) + "\"}"))
+                .andExpect(status().isOk()).andReturn();
+        return JsonPath.read(verificacao.getResponse().getContentAsString(), "$.token");
     }
 
     protected MockHttpServletRequestBuilder comToken(MockHttpServletRequestBuilder builder, String token) {

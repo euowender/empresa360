@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { isValidEmail } from '../utils/validators.js';
 import { ErrorAlert, Field } from '../components/ui.jsx';
@@ -26,8 +26,14 @@ export function Login() {
     setEnviando(true);
     setErro(null);
     try {
-      await login(email.trim(), senha);
-      navigate('/', { replace: true });
+      const resp = await login(email.trim(), senha);
+      if (resp?.requerConfigurar2fa) {
+        navigate('/configurar-2fa', { replace: true });
+      } else if (resp?.requer2fa) {
+        navigate('/verificar-2fa', { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
     } catch (err) {
       setErro(
         err.status === 401
@@ -75,15 +81,9 @@ export function Login() {
         <button type="submit" className="btn btn-primary btn-block" disabled={enviando}>
           {enviando ? 'Entrando…' : 'Entrar'}
         </button>
-        <details className="login-demo">
-          <summary>Contas de demonstração (ambiente dev)</summary>
-          <ul>
-            <li>admin@empresa360.local / admin123</li>
-            <li>financeiro@empresa360.local / financ123</li>
-            <li>vendedor@empresa360.local / venda123</li>
-            <li>estoque@empresa360.local / estoque123</li>
-          </ul>
-        </details>
+        <p className="login-alt">
+          Ainda não tem conta? <Link to="/cadastro">Criar conta</Link>
+        </p>
       </form>
     </div>
   );

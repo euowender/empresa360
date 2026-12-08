@@ -12,14 +12,18 @@ npm install
 npm run dev        # http://localhost:5173 (proxy /api → localhost:8080)
 ```
 
-Contas de demonstração (seed dev): `admin@empresa360.local / admin123`,
-`financeiro@empresa360.local / financ123`, `vendedor@empresa360.local / venda123`,
-`estoque@empresa360.local / estoque123`.
+A tela de login abre vazia, sem contas pré-preenchidas: use **Criar conta**
+para cadastrar um usuário novo ou entre com uma conta do seed dev
+(`admin@empresa360.local / admin123`, `financeiro@empresa360.local / financ123`,
+`vendedor@empresa360.local / venda123`, `estoque@empresa360.local / estoque123`).
+No primeiro acesso, o sistema pede a configuração da verificação em duas
+etapas (QR code para o aplicativo autenticador); nos logins seguintes, pede o
+código de 6 dígitos.
 
 ## Testes e build
 
 ```bash
-npm test           # Vitest + Testing Library (102 testes)
+npm test           # Vitest + Testing Library (112 testes)
 npm run build      # gera dist/
 npm run preview    # serve o build em http://localhost:4173
 ```
@@ -36,16 +40,16 @@ npm run preview    # serve o build em http://localhost:4173
 ```
 src/
   api/client.js        # cliente HTTP (JWT, ProblemDetail, 401 → logout)
-  auth/AuthContext.jsx # sessão, login/logout, confirmação via /auth/eu
+  auth/AuthContext.jsx # sessão, cadastro, login em duas etapas (2FA), logout
   components/          # Layout (menu por papel + tema), UI (ordenação/CSV/período),
                        # gráficos SVG interativos, toasts, editor de itens
   hooks/               # useApi (loading/erro), useDebouncedValue, useKeyboardShortcuts
-  pages/               # Login, Dashboard, Pessoas, Produtos, Pedidos, Compras,
+  pages/               # Login, Cadastro, Configurar2fa, Verificar2fa, Dashboard,
                        # Financeiro, Relatórios, Admin (Usuários/Auditoria)
   utils/               # formatação pt-BR, validadores CPF/CNPJ, papéis, CSV,
                        # máscaras (telefone/CEP/moeda), tabela (busca/ordenação/
                        # paginação no cliente), períodos/comparativos
-  tests/               # suíte Vitest (102 testes)
+  tests/               # suíte Vitest (112 testes)
 ```
 
 ## Experiência de uso

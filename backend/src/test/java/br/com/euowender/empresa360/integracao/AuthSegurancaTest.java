@@ -11,12 +11,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuthSegurancaTest extends BaseTest {
 
     @Test
-    void loginComCredenciaisValidasRetornaTokenEUsuario() throws Exception {
+    void loginComCredenciaisValidasEmiteDesafio2faSemTokenDeAcesso() throws Exception {
+        // O BaseTest já ativou o 2FA do admin no setup: o login pede o código.
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"admin@test.local\",\"senha\":\"" + SENHA + "\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").isNotEmpty())
-                .andExpect(jsonPath("$.tipo").value("Bearer"))
+                .andExpect(jsonPath("$.token").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.requer2fa").value(true))
+                .andExpect(jsonPath("$.desafioToken").isNotEmpty())
                 .andExpect(jsonPath("$.usuario.email").value("admin@test.local"))
                 .andExpect(jsonPath("$.usuario.papel").value("ADMIN"));
     }

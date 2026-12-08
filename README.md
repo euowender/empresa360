@@ -13,13 +13,13 @@ flowchart LR
     end
     subgraph Servidor
         API[API REST Spring Boot 4<br/>Java 21 · JWT · JPA]
-        DB[(PostgreSQL 16<br/>Flyway V1–V6)]
+        DB[(PostgreSQL 16<br/>Flyway V1–V7)]
     end
     FE -->|JSON + Bearer JWT| API
     API -->|JPA / SQL agregado| DB
 ```
 
-- **Backend** (`backend/`): Spring Web + Data JPA + Security (JWT HS256 stateless, BCrypt) + Validation + Flyway + springdoc-openapi. Erros em ProblemDetail (RFC 7807), dinheiro em `BigDecimal`, lock otimista (`@Version`) nas entidades principais.
+- **Backend** (`backend/`): Spring Web + Data JPA + Security (JWT HS256 stateless, BCrypt custo 12, 2FA TOTP com secret cifrado em AES-256-GCM) + Validation + Flyway + springdoc-openapi. Erros em ProblemDetail (RFC 7807), dinheiro em `BigDecimal`, lock otimista (`@Version`) nas entidades principais.
 - **Frontend** (`frontend/`): React 18 + Vite em JavaScript puro (`.jsx`), react-router, gráficos SVG interativos (tooltip em hover/foco, pontos acessíveis por teclado e tabela de dados para leitores de tela), formatação pt-BR. Consome a API real com JWT; menu e rotas respeitam o papel do usuário. Dashboard com seletor de período (7/30/90 dias) e variação percentual vs. período anterior; listas com busca instantânea (debounce), ordenação clicável e **exportação CSV** respeitando os filtros; tema claro/escuro persistido; atalhos de teclado (`/` busca, `n` novo registro); toasts de sucesso/erro; máscaras de CPF/CNPJ, telefone, CEP e moeda em JS puro — tudo sem dependências novas.
 - **Banco**: PostgreSQL em produção; H2 nos perfis `dev`/`test`. Migrações Flyway versionadas com tabelas, FKs, índices, constraints e views de relatório.
 
@@ -27,7 +27,7 @@ flowchart LR
 
 | Módulo | O que faz |
 |---|---|
-| Autenticação | Login JWT, papéis `ADMIN`, `FINANCEIRO`, `VENDEDOR`, `ESTOQUE` com autorização por endpoint |
+| Autenticação | Cadastro de conta, login em duas etapas (senha + código TOTP), papéis `ADMIN`, `FINANCEIRO`, `VENDEDOR`, `ESTOQUE` com autorização por endpoint |
 | Clientes e fornecedores | CRUD com validação de CPF/CNPJ (dígito verificador), busca paginada, soft delete |
 | Produtos e estoque | Movimentações auditáveis (entrada/saída/ajuste), custo médio ponderado, alerta de estoque mínimo, saldo nunca negativo |
 | Pedidos de venda | Máquina de estados `RASCUNHO → CONFIRMADO → FATURADO → ENTREGUE` (+ `CANCELADO` com estorno), baixa de estoque transacional, teto de desconto por papel |
@@ -78,13 +78,13 @@ Acesse http://localhost:5173. O Vite faz proxy de `/api` para `http://localhost:
 | VENDEDOR | vendedor@empresa360.local | venda123 |
 | ESTOQUE | estoque@empresa360.local | estoque123 |
 
-O seed inclui clientes, fornecedores, produtos (um abaixo do estoque mínimo), pedidos em todos os status e lançamentos financeiros — o dashboard já abre com dados.
+O seed inclui clientes, fornecedores, produtos (um abaixo do estoque mínimo), pedidos em todos os status e lançamentos financeiros — o dashboard já abre com dados. No primeiro login de cada usuário do seed, o sistema pede a configuração da verificação em duas etapas (QR code para o aplicativo autenticador); nos logins seguintes, pede o código de 6 dígitos.
 
 ## Endpoints principais
 
 Contrato completo em [`CONTRATO-API.md`](CONTRATO-API.md); documentação interativa em `/swagger-ui.html`.
 
-- `POST /api/auth/login` · `GET /api/auth/eu`
+- `POST /api/auth/registro` · `POST /api/auth/login` · `POST /api/auth/2fa/configurar` · `POST /api/auth/2fa/ativar` · `POST /api/auth/2fa/verificar` · `GET /api/auth/eu`
 - `GET/POST/PUT/DELETE /api/clientes`, `/api/fornecedores`, `/api/produtos`
 - `POST /api/produtos/{id}/movimentacoes` · `GET /api/estoque/alertas`
 - `POST /api/pedidos` · `/confirmar` · `/faturar` · `/entregar` · `/cancelar`
@@ -92,11 +92,20 @@ Contrato completo em [`CONTRATO-API.md`](CONTRATO-API.md); documentação intera
 - `GET /api/financeiro/receber|pagar` · `/baixar` · `/fluxo-caixa` · `/inadimplencia`
 - `GET /api/dashboard/resumo` · `/api/relatorios/*` · `GET /api/auditoria`
 
+## Autenticação e segurança
+
+- **Cadastro**: `POST /api/auth/registro` cria a conta (papel `ADMIN`, senha mínima de 8 caracteres); e-mail duplicado retorna 409.
+- **Senhas**: gravadas apenas como hash BCrypt com custo 12 — nunca em texto claro.
+- **Login em duas etapas (2FA)**: e-mail/senha corretos emitem um desafio curto (JWT de 5 minutos com propósito `2fa`, que não autentica a API). O JWT de acesso só é entregue após o código TOTP (RFC 6238: HMAC-SHA1, 6 dígitos, janela de ±1 passo de 30 s) ser confirmado — na ativação inicial ou em cada login.
+- **Criptografia do secret TOTP**: o secret de cada usuário é gravado cifrado com AES-256-GCM (IV aleatório por registro). A chave vem de `APP_ENCRYPTION_KEY` (Base64 de 32 bytes); se ausente, é derivada do `JWT_SECRET` via SHA-256 — em produção, defina a chave própria.
+- **Limite de tentativas**: após 5 códigos incorretos no mesmo desafio, novas tentativas retornam 429 e é preciso fazer login novamente.
+- **Tela de login limpa**: o frontend não pré-preenche credenciais nem exibe contas de demonstração; o desafio 2FA fica apenas em memória, nunca em `localStorage`.
+
 ## Testes e CI
 
 ```bash
-cd backend && bash ./mvnw verify   # 259 testes (unitários + integração MockMvc/H2)
-cd frontend && npm test            # 102 testes (Vitest + Testing Library)
+cd backend && bash ./mvnw verify   # 279 testes (unitários + integração MockMvc/H2)
+cd frontend && npm test            # 112 testes (Vitest + Testing Library)
 cd frontend && npm run build
 ```
 
@@ -105,6 +114,8 @@ O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda três job
 ## Decisões e limitações
 
 - **JWT sem refresh token**: sessão stateless simples; revogação/expiração curta com refresh fica como evolução.
+- **2FA sem códigos de recuperação**: quem perde o autenticador precisa de reset assistido por um ADMIN no banco; códigos de recuperação ficam como evolução.
+- **Limite de tentativas do 2FA em memória**: adequado a instância única; em múltiplas instâncias, o contador deveria ir para um armazenamento compartilhado (ex.: Redis).
 - **Estorno de estoque** devolve pelo custo médio atual (não pelo custo histórico da saída).
 - **Cancelar pedido faturado com parcela já paga** retorna 409 — exige estorno financeiro manual antes.
 - **Listas de apoio no frontend** (clientes/produtos nos formulários) buscam até 100 registros; para bases grandes, o próximo passo é um seletor com busca no servidor.

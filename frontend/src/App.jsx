@@ -5,6 +5,9 @@ import { ToastProvider } from './components/Toast.jsx';
 import { Layout } from './components/Layout.jsx';
 import { ProtectedRoute } from './components/ProtectedRoute.jsx';
 import { Login } from './pages/Login.jsx';
+import { Cadastro } from './pages/Cadastro.jsx';
+import { Configurar2fa } from './pages/Configurar2fa.jsx';
+import { Verificar2fa } from './pages/Verificar2fa.jsx';
 import { Dashboard } from './pages/Dashboard.jsx';
 import { Clientes, Fornecedores } from './pages/Pessoas.jsx';
 import { ProdutoMovimentacoes, Produtos } from './pages/Produtos.jsx';
@@ -21,6 +24,9 @@ export default function App() {
         <AuthProvider>
           <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/cadastro" element={<Cadastro />} />
+        <Route path="/configurar-2fa" element={<Configurar2fa />} />
+        <Route path="/verificar-2fa" element={<Verificar2fa />} />
         <Route
           element={
             <ProtectedRoute>

@@ -6,9 +6,14 @@ Paginação: `?page=0&size=20&sort=campo,asc` → resposta Spring Page (`content
 Dinheiro: números JSON (BigDecimal). Datas: ISO `yyyy-MM-dd`; timestamps ISO-8601.
 
 ## Auth
-- `POST /api/auth/login` body `{email, senha}` → `{token, tipo:"Bearer", usuario:{id,nome,email,papel}}`. 401 se inválido.
+- `POST /api/auth/registro` body `{nome, email, senha}` (senha mínima de 8 caracteres) → `201 {usuario:{id,nome,email,papel}, requerConfigurar2fa:true, desafioToken}`. E-mail duplicado → 409; validação → 400 com `campos`. A conta nasce com papel `ADMIN` e a senha é gravada com BCrypt (custo 12).
+- `POST /api/auth/login` body `{email, senha}` → valida as credenciais e emite um **desafio 2FA** (JWT curto de 5 min, claim `proposito:"2fa"`; não serve como token de acesso): `{token:null, tipo:"Bearer", usuario, requer2fa, requerConfigurar2fa, desafioToken}`. Com o 2FA ativo, `requer2fa:true`; sem 2FA configurado, `requerConfigurar2fa:true`. 401 se inválido.
+- `POST /api/auth/2fa/configurar` body `{desafioToken}` → `{secret, otpauthUrl}` (secret TOTP Base32 de 160 bits; gravado cifrado com AES-256-GCM, ainda inativo). 409 se o 2FA já estiver ativo.
+- `POST /api/auth/2fa/ativar` body `{desafioToken, codigo}` → confirma o código de 6 dígitos, ativa o 2FA e retorna `{token, tipo:"Bearer", usuario, requer2fa:false, requerConfigurar2fa:false, desafioToken:null}`.
+- `POST /api/auth/2fa/verificar` body `{desafioToken, codigo}` → verifica o código TOTP (janela de ±1 passo de 30 s) e retorna o JWT de acesso no mesmo formato de `/ativar`. Código errado → 401; após 5 tentativas falhas no mesmo desafio → 429 (é preciso fazer login novamente); desafio expirado/inválido → 401.
 - `GET /api/auth/eu` → usuário atual `{id,nome,email,papel}`.
 - Papéis: `ADMIN`, `FINANCEIRO`, `VENDEDOR`, `ESTOQUE`.
+- Criptografia: senhas com BCrypt (custo 12); secret TOTP cifrado com AES-256-GCM (IV aleatório por registro), chave em `APP_ENCRYPTION_KEY` (Base64 de 32 bytes) ou derivada do `JWT_SECRET` via SHA-256 quando ausente.
 
 ## Usuários (ADMIN)
 - `GET /api/usuarios` (paginado), `POST /api/usuarios` `{nome,email,senha,papel}`, `PUT /api/usuarios/{id}`, `PATCH /api/usuarios/{id}/ativo` `{ativo}`.
@@ -60,3 +65,4 @@ Dinheiro: números JSON (BigDecimal). Datas: ISO `yyyy-MM-dd`; timestamps ISO-86
 - vendedor@empresa360.local / venda123 (VENDEDOR)
 - estoque@empresa360.local / estoque123 (ESTOQUE)
 - + clientes, fornecedores, produtos, pedidos em vários status e lançamentos financeiros para o dashboard ter dados.
+- No primeiro login, cada usuário do seed cai no fluxo de configurar o 2FA (QR code + código do autenticador).

@@ -13,6 +13,9 @@ public class Usuario {
     @Column(name = "senha_hash", nullable = false, length = 100) private String senhaHash;
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 20) private Papel papel;
     @Column(nullable = false) private boolean ativo = true;
+    /** Secret TOTP cifrado com AES-256-GCM (nunca em claro). Nulo até configurar o 2FA. */
+    @Column(name = "totp_secret_encrypted", length = 255) private String totpSecretEncrypted;
+    @Column(name = "totp_enabled", nullable = false) private boolean totpEnabled = false;
     @Column(name = "criado_em", nullable = false) private LocalDateTime criadoEm;
     @Version @Column(nullable = false) private Long versao;
 
@@ -29,6 +32,10 @@ public class Usuario {
     public void setSenhaHash(String senhaHash) { this.senhaHash = senhaHash; }
     public Papel getPapel() { return papel; }
     public void setPapel(Papel papel) { this.papel = papel; }
+    public String getTotpSecretEncrypted() { return totpSecretEncrypted; }
+    public void setTotpSecretEncrypted(String totpSecretEncrypted) { this.totpSecretEncrypted = totpSecretEncrypted; }
+    public boolean isTotpEnabled() { return totpEnabled; }
+    public void setTotpEnabled(boolean totpEnabled) { this.totpEnabled = totpEnabled; }
     public boolean isAtivo() { return ativo; }
     public void setAtivo(boolean ativo) { this.ativo = ativo; }
     public LocalDateTime getCriadoEm() { return criadoEm; }
